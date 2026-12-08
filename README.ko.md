@@ -120,6 +120,18 @@ DirectWrite/Core Text 기반 앱 모두에서 올바르게 동작합니다.
 Windows에서 업그레이드할 때는 Windows가 이전 폰트 정보를 캐시하지 않도록
 기존 Jetendard 폰트를 모두 제거한 뒤 새 파일을 설치하세요.
 
+macOS에서 업그레이드할 때는 새 파일을 기존 파일 위에 덮어쓰지 마세요. 서체 관리자(Font
+Book)는 설치된 폰트 파일별 정보를 따로 보관하므로, 파일을 교체한 뒤에도 이전 버전과
+이름을 계속 표시할 수 있습니다. 대신 다음 순서로 진행하세요.
+
+1. 서체 관리자에서 Jetendard 패밀리를 선택하고 파일 → "Jetendard" 제거를 선택합니다.
+2. 새 파일을 더블클릭하거나 서체 관리자로 끌어다 놓아 설치합니다.
+
+앱은 항상 설치된 파일 자체를 사용하며, 영향을 받는 것은 서체 관리자의 정보 패널뿐입니다.
+설치된 버전은 터미널에서
+`system_profiler SPFontsDataType | grep -A20 "Jetendard-Regular.ttf:" | grep Version`
+명령으로 확인할 수 있습니다.
+
 ## 범위
 
 Jetendard는 `JetBrainsMonoNerdFontMono`만 사용합니다.

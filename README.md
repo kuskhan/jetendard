@@ -119,6 +119,17 @@ GDI-based and DirectWrite/Core Text-based applications:
 When upgrading on Windows, uninstall every older Jetendard face before installing
 the new files so that Windows does not keep cached font metadata.
 
+When upgrading on macOS, do not copy the new files over the old ones. Font Book
+keeps its own record of each installed font file and may continue to show the old
+version and names even after the files have been replaced. Instead:
+
+1. In Font Book, select the Jetendard family and choose File → Remove "Jetendard".
+2. Install the new files by double-clicking them or dragging them into Font Book.
+
+Applications always use the installed files themselves; only Font Book's
+information panel is affected. To check the installed version from Terminal, run
+`system_profiler SPFontsDataType | grep -A20 "Jetendard-Regular.ttf:" | grep Version`.
+
 ## Scope
 
 Jetendard only uses `JetBrainsMonoNerdFontMono`. It does not use
