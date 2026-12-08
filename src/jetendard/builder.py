@@ -113,6 +113,12 @@ class FontVariant:
     subfamily_name: str
     typographic_subfamily_name: str
     is_italic: bool
+    is_bold: bool
+    legacy_family_suffix: str
+
+    def legacy_family_name(self, family_name: str) -> str:
+        """Return the legacy (name ID 1) family name for this variant."""
+        return legacy_family_name(family_name, self.legacy_family_suffix)
 
 
 WEIGHT_TO_CSS = {
@@ -128,6 +134,32 @@ WEIGHT_TO_CSS = {
 SUPPORTED_WEIGHTS = tuple(WEIGHT_TO_CSS)
 DEFAULT_WEIGHTS = SUPPORTED_WEIGHTS
 SUPPORTED_STYLES = ("normal", "italic")
+# Weights that stay in the base legacy family as its Regular and Bold members (RIBBI).
+RIBBI_WEIGHTS = ("Regular", "Bold")
+# head.fontRevision encodes MAJOR.MINOR.PATCH as MAJOR + (MINOR * 10 + PATCH) / 1000.
+MAX_FONT_VERSION_MINOR = 99
+MAX_FONT_VERSION_PATCH = 9
+
+
+def legacy_family_name(family_name: str, legacy_family_suffix: str) -> str:
+    """Return the GDI/RIBBI family name, e.g. ``Jetendard Light``."""
+    return f"{family_name} {legacy_family_suffix}" if legacy_family_suffix else family_name
+
+
+def font_revision_from_version(version: str) -> float:
+    """Encode a ``MAJOR.MINOR.PATCH`` package version as a ``head.fontRevision`` value."""
+    parts = version.split(".")
+    if len(parts) != 3 or not all(part.isdigit() for part in parts):
+        msg = f"Font version must be MAJOR.MINOR.PATCH with digits only, got {version!r}"
+        raise ValueError(msg)
+    major, minor, patch = (int(part) for part in parts)
+    if minor > MAX_FONT_VERSION_MINOR or patch > MAX_FONT_VERSION_PATCH:
+        msg = (
+            f"Font version {version!r} cannot be encoded in head.fontRevision "
+            f"(minor <= {MAX_FONT_VERSION_MINOR}, patch <= {MAX_FONT_VERSION_PATCH})"
+        )
+        raise ValueError(msg)
+    return round(major + (minor * 10 + patch) / 1000, 3)
 
 
 def new_ot_table(class_name: str) -> Any:
@@ -151,11 +183,24 @@ def make_font_variant(weight_name: str, style: str) -> FontVariant:
     if is_italic:
         latin_suffix = "Italic" if weight_name == "Regular" else f"{weight_name}Italic"
         output_suffix = latin_suffix
-        subfamily_name = "Italic" if weight_name == "Regular" else f"{weight_name} Italic"
+        typographic_subfamily_name = (
+            "Italic" if weight_name == "Regular" else f"{weight_name} Italic"
+        )
     else:
         latin_suffix = weight_name
         output_suffix = weight_name
-        subfamily_name = weight_name
+        typographic_subfamily_name = weight_name
+
+    # OpenType legacy naming allows at most four faces per name ID 1 family
+    # (Regular, Italic, Bold, Bold Italic). Every other weight gets its own legacy
+    # family such as "Jetendard Light" with a Regular/Italic subfamily, while name
+    # IDs 16/17 keep the full weight under the shared typographic family.
+    is_bold = weight_name == "Bold"
+    legacy_family_suffix = "" if weight_name in RIBBI_WEIGHTS else weight_name
+    legacy_weight = "Bold" if is_bold else "Regular"
+    subfamily_name = (
+        f"{legacy_weight} Italic".removeprefix("Regular ") if is_italic else legacy_weight
+    )
 
     return FontVariant(
         weight_name=weight_name,
@@ -165,8 +210,10 @@ def make_font_variant(weight_name: str, style: str) -> FontVariant:
         cjk_weight_name=weight_name,
         output_suffix=output_suffix,
         subfamily_name=subfamily_name,
-        typographic_subfamily_name=subfamily_name,
+        typographic_subfamily_name=typographic_subfamily_name,
         is_italic=is_italic,
+        is_bold=is_bold,
+        legacy_family_suffix=legacy_family_suffix,
     )
 
 
@@ -360,9 +407,16 @@ def update_font_names(
     family_name: str,
     subfamily_name: str,
     typographic_subfamily_name: str | None = None,
+    legacy_family_name: str | None = None,
 ) -> None:
-    """Update family, subfamily, full, PostScript, and typographic names."""
-    logger.info("Updating font names to %s %s", family_name, subfamily_name)
+    """Update family, subfamily, full, PostScript, and typographic names.
+
+    ``family_name`` is the typographic family (name ID 16). ``legacy_family_name``
+    is the RIBBI family (name ID 1) and defaults to ``family_name``; ``subfamily_name``
+    (name ID 2) should be Regular, Italic, Bold, or Bold Italic.
+    """
+    legacy_family = legacy_family_name or family_name
+    logger.info("Updating font names to %s / %s %s", family_name, legacy_family, subfamily_name)
     name_table = font["name"]
 
     typographic_subfamily = typographic_subfamily_name or subfamily_name
@@ -374,7 +428,7 @@ def update_font_names(
     unique_id = f"{ps_name};{head_table.fontRevision:.3f}"
 
     values = {
-        1: family_name,
+        1: legacy_family,
         2: subfamily_name,
         3: unique_id,
         4: full_name,
@@ -403,8 +457,13 @@ def update_style_metadata(
     is_italic: bool,
     css_weight: int | None = None,
     is_regular: bool = False,
+    is_bold: bool | None = None,
 ) -> None:
-    """Set style bits and weight metadata that identify upright and italic variants."""
+    """Set style bits and weight metadata that identify upright and italic variants.
+
+    The BOLD bits mark the Bold member of a RIBBI legacy family, so by default only
+    weight 700 sets them; heavier weights such as ExtraBold live in their own family.
+    """
     head_table = cast("Any", font["head"])
     os2_table = cast("Any", font["OS/2"])
 
@@ -423,7 +482,10 @@ def update_style_metadata(
 
     if css_weight is not None:
         os2_table.usWeightClass = css_weight
-        if css_weight >= 700:
+    if is_bold is None and css_weight is not None:
+        is_bold = css_weight == 700
+    if is_bold is not None:
+        if is_bold:
             head_table.macStyle |= mac_bold
             os2_table.fsSelection |= fs_bold
         else:
@@ -434,6 +496,20 @@ def update_style_metadata(
         os2_table.fsSelection |= fs_regular
     else:
         os2_table.fsSelection &= ~fs_regular
+
+
+def set_font_version(font: TTFont, version: str) -> None:
+    """Stamp the Jetendard release version into head.fontRevision and name ID 5."""
+    revision = font_revision_from_version(version)
+    head_table = cast("Any", font["head"])
+    head_table.fontRevision = revision
+    version_string = f"Version {revision:.3f}; Jetendard {version}"
+    name_table = font["name"]
+    name_table.setName(version_string, 5, 3, 1, 0x409)
+    name_table.setName(version_string, 5, 1, 0, 0)
+    for record in name_table.names:
+        if record.nameID == 5:
+            record.string = version_string.encode(record.getEncoding())
 
 
 def enforce_monospace_flags(font: TTFont) -> None:
@@ -608,8 +684,11 @@ def merge_fonts(
     korean_scale: float = DEFAULT_KOREAN_SCALE,
     *,
     typographic_subfamily_name: str | None = None,
+    legacy_family_name: str | None = None,
     is_italic: bool = False,
+    is_bold: bool | None = None,
     css_weight: int | None = None,
+    font_version: str | None = None,
 ) -> MergeStats:
     """Merge JetBrainsMono Nerd Font Mono with Pretendard CJK glyphs."""
     logger.info("Merging %s + %s -> %s", latin_path, cjk_path, output_path)
@@ -707,13 +786,17 @@ def merge_fonts(
         latin_font,
         is_italic=is_italic,
         css_weight=css_weight,
-        is_regular=subfamily_name == "Regular",
+        is_regular=(typographic_subfamily_name or subfamily_name) == "Regular",
+        is_bold=is_bold,
     )
+    if font_version is not None:
+        set_font_version(latin_font, font_version)
     update_font_names(
         latin_font,
         family_name,
         subfamily_name,
         typographic_subfamily_name=typographic_subfamily_name,
+        legacy_family_name=legacy_family_name,
     )
 
     output = Path(output_path)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from fontTools.ttLib import TTFont
@@ -22,6 +23,14 @@ from jetendard.builder import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def package_version() -> str | None:
+    """Return the installed Jetendard package version, if available."""
+    try:
+        return version("jetendard")
+    except PackageNotFoundError:
+        return None
 
 
 def family_file_stem(family_name: str) -> str:
@@ -83,6 +92,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--family-name",
         default="Jetendard",
         help="Generated font family name.",
+    )
+    parser.add_argument(
+        "--font-version",
+        default=package_version(),
+        help=(
+            "Version stamped into head.fontRevision and name ID 5, as MAJOR.MINOR.PATCH "
+            "(default: the installed jetendard package version)."
+        ),
     )
     parser.add_argument(
         "--korean-scale",
@@ -253,8 +270,11 @@ def main(argv: list[str] | None = None) -> int:
                 subfamily_name=variant.subfamily_name,
                 korean_scale=args.korean_scale,
                 typographic_subfamily_name=variant.typographic_subfamily_name,
+                legacy_family_name=variant.legacy_family_name(args.family_name),
                 is_italic=variant.is_italic,
+                is_bold=variant.is_bold,
                 css_weight=variant.css_weight,
+                font_version=args.font_version,
             )
             logger.info(
                 "%s: copied=%d capped=%d latin_advance=%d korean_advance=%d",

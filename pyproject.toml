@@ -1,6 +1,6 @@
 [project]
 name = "jetendard"
-version = "0.1.0"
+version = "0.1.1"
 description = "Build Jetendard, a JetBrainsMono Nerd Font Mono and Pretendard Korean monospace font."
 readme = "README.md"
 authors = [
