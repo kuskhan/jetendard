@@ -103,6 +103,23 @@ Pretendard는 고정된 아카이브에서 true static italic 한글/CJK 폰트�
 upright Pretendard 한글/CJK 글리프를 함께 사용합니다. 생성된 폰트 메타데이터와
 CSS에서는 해당 변형을 여전히 italic으로 식별합니다.
 
+## 폰트 패밀리 이름
+
+Jetendard는 OpenType RIBBI 이름 체계를 따르므로 GDI 기반 앱과
+DirectWrite/Core Text 기반 앱 모두에서 올바르게 동작합니다.
+
+- 최신 앱(macOS, Windows Terminal, VS Code, JetBrains IDE, 브라우저)에서는
+  하나의 `Jetendard` 패밀리 아래에 16개 굵기/스타일이 모두 표시됩니다
+  (name ID 16/17).
+- Windows GDI 앱(PuTTY, KiTTY, 일부 오래된 에디터)에서는 `Jetendard`에
+  Regular, Italic, Bold, Bold Italic이 표시되고, 나머지 굵기는
+  `Jetendard Thin`, `Jetendard ExtraLight`, `Jetendard Light`,
+  `Jetendard Medium`, `Jetendard SemiBold`, `Jetendard ExtraBold`라는 별도
+  패밀리로 표시됩니다.
+
+Windows에서 업그레이드할 때는 Windows가 이전 폰트 정보를 캐시하지 않도록
+기존 Jetendard 폰트를 모두 제거한 뒤 새 파일을 설치하세요.
+
 ## 범위
 
 Jetendard는 `JetBrainsMonoNerdFontMono`만 사용합니다.

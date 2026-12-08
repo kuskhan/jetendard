@@ -103,6 +103,22 @@ archive, so italic Jetendard variants use italic JetBrainsMono Latin glyphs and
 upright Pretendard Korean/CJK glyphs. The generated font metadata and CSS still
 identify those variants as italic.
 
+## Font Family Names
+
+Jetendard follows the OpenType RIBBI naming model, so it works with both
+GDI-based and DirectWrite/Core Text-based applications:
+
+- Modern applications (macOS, Windows Terminal, VS Code, JetBrains IDEs,
+  browsers) show a single `Jetendard` family with all 16 weights and styles
+  (name IDs 16/17).
+- Windows GDI applications (PuTTY, KiTTY, older editors) show `Jetendard` with
+  Regular, Italic, Bold and Bold Italic, plus separate families for the other
+  weights: `Jetendard Thin`, `Jetendard ExtraLight`, `Jetendard Light`,
+  `Jetendard Medium`, `Jetendard SemiBold` and `Jetendard ExtraBold`.
+
+When upgrading on Windows, uninstall every older Jetendard face before installing
+the new files so that Windows does not keep cached font metadata.
+
 ## Scope
 
 Jetendard only uses `JetBrainsMonoNerdFontMono`. It does not use
